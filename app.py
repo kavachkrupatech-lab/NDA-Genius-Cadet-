@@ -18,27 +18,24 @@ with st.sidebar:
 def ask_gemini(prompt_text, api_key):
     clean_key = api_key.strip()
     try:
-        # 1. Google से आपकी Key पर चालू मॉडल्स की लिस्ट मंगाना
         list_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={clean_key}"
         list_res = requests.get(list_url, timeout=15)
         if list_res.status_code != 200:
             return False, f"API Key में दिक्कत है ({list_res.status_code}): {list_res.text}"
-
+        
         models_data = list_res.json().get("models", [])
         valid_models = [
             m["name"] for m in models_data
             if "generateContent" in m.get("supportedGenerationMethods", [])
             and "gemini" in m["name"].lower()
         ]
-
+        
         if not valid_models:
             return False, "इस API Key पर कोई Gemini मॉडल उपलब्ध नहीं मिला।"
-
-        # सबसे तेज़ 'flash' मॉडल को पहले चुनना
+        
         flash_models = [m for m in valid_models if "flash" in m.lower()]
         chosen_model = flash_models[0] if flash_models else valid_models[0]
 
-        # 2. चुने हुए मॉडल से जवाब मंगाना
         gen_url = f"https://generativelanguage.googleapis.com/v1beta/{chosen_model}:generateContent?key={clean_key}"
         res = requests.post(gen_url, json={"contents": [{"parts": [{"text": prompt_text}]}]}, timeout=30)
         if res.status_code == 200:
@@ -79,4 +76,70 @@ def new_math_question(level):
     else:
         a = random.choice([10, 20, 25, 50, 75])
         b = random.choice([40, 80, 120, 200, 360, 400])
-        q
+        q = f"{a}% of {b}"
+        ans = int((a / 100) * b)
+    st.session_state.math_q = q
+    st.session_state.math_ans = ans
+
+# 9 मुख्य टैब
+tab_school, tab_hist, tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
+    "🏫 Class 1-12", "📜 सच्चा इतिहास", "⚡ Maths", "🎯 NDA Quiz", "🚆 Railway & CA", "🧩 Puzzles", "🎖️ SSB", "🤖 AI Teacher", "🏃‍♂️ Rank"
+])
+
+# ==========================================
+# TAB 1: CLASS 1 TO 12 (ALL SUBJECTS)
+# ==========================================
+with tab_school:
+    st.subheader("🏫 क्लास 1 से 12 — आसान पढ़ाई")
+    c_col1, c_col2 = st.columns(2)
+    with c_col1:
+        selected_class = st.selectbox("अपनी क्लास चुनें:", [f"Class {i}" for i in range(1, 13)], index=8)
+    
+    class_num = int(selected_class.split()[1])
+    if class_num <= 5:
+        subjects = ["Hindi (हिंदी)", "English", "Maths (गणित)", "EVS (पर्यावरण)", "GK & Moral Science"]
+    elif class_num <= 10:
+        subjects = ["Maths (गणित)", "Science (विज्ञान)", "Social Science (सामाजिक विज्ञान)", "English", "Hindi (हिंदी)", "Sanskrit / Computer"]
+    else:
+        subjects = ["Physics", "Chemistry", "Maths", "Biology", "History", "Geography", "Political Science", "Economics", "Accountancy", "English", "Hindi"]
+
+    with c_col2:
+        selected_subject = st.selectbox("विषय चुनें:", subjects)
+
+    topic_name = st.text_input("पाठ या टॉपिक का नाम लिखें:", placeholder="उदाहरण: प्रकाश संश्लेषण, भिन्न, न्यूटन के नियम, या Tense")
+    study_mode = st.radio("कैसे पढ़ना चाहते हैं?", [
+        "📖 आसान भाषा में समझें (उदाहरण के साथ)",
+        "📝 शॉर्ट नोट्स (एग्जाम रिवीजन के लिए)",
+        "❓ 5 ज़रूरी प्रश्न-उत्तर (Important Q&A)",
+        "🎯 5 प्रैक्टिस सवाल (MCQ टेस्ट)"
+    ])
+
+    if st.button("पढ़ाई शुरू करें 🚀", key="school_go", use_container_width=True):
+        if not gemini_key:
+            st.warning("⚠️ ऊपर बाईं ओर `>>` दबाकर साइडबार में अपनी फ्री **Gemini API Key** डालें।")
+        elif not topic_name.strip():
+            st.warning("कृपया पहले किसी पाठ या टॉपिक का नाम लिखें।")
+        else:
+            with st.spinner("स्टडी मटेरियल तैयार हो रहा है..."):
+                school_prompt = (
+                    f"तुम एक अनुभवी भारतीय स्कूल टीचर हो। छात्र {selected_class} में है, विषय '{selected_subject}', टॉपिक '{topic_name}'। "
+                    f"मांग: '{study_mode}'। कृपया {selected_class} के बच्चे की उम्र के हिसाब से बहुत आसान हिंदी/हिंग्लिश में उदाहरण देकर समझाओ।"
+                )
+                ok, res_text = ask_gemini(school_prompt, gemini_key)
+                if ok:
+                    st.success(f"✅ {selected_class} | {selected_subject} — {topic_name}")
+                    st.markdown(res_text)
+                else:
+                    st.error(f"❌ API Error: {res_text}")
+
+    st.divider()
+    with st.expander("🔢 पहाड़े सीखें (Tables 2 से 20 — 100% फ्री / ऑफलाइन)"):
+        t_num = st.slider("किस संख्या का पहाड़ा देखना है?", 2, 20, 12)
+        st.markdown("  \n".join([f"**{t_num} × {i} = {t_num * i}**" for i in range(1, 11)]))
+
+# ==========================================
+# TAB 2: सच्चा इतिहास (VERIFIED REAL HISTORY)
+# ==========================================
+with tab_hist:
+    st.subheader("📜 भारत व राजस्थान का सच्चा इतिहास")
+    st.caption("केवल ऐतिहासिक रूप से प्रमाणित
