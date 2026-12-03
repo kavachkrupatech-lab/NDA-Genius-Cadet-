@@ -37,7 +37,8 @@ def ask_gemini(prompt_text, api_key):
         ordered_models = preferred + others
 
         last_error = "कोई टेक्स्ट मॉडल नहीं मिला।"
-        for chosen_model in ordered_models[:5]:
+        for chosen_model in ordered_models[:12]:
+
             gen_url = f"https://generativelanguage.googleapis.com/v1beta/{chosen_model}:generateContent?key={clean_key}"
             res = requests.post(gen_url, json={"contents": [{"parts": [{"text": prompt_text}]}]}, timeout=30)
             if res.status_code == 200:
