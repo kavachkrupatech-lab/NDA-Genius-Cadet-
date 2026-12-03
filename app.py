@@ -14,7 +14,7 @@ with st.sidebar:
     gemini_key = st.text_input("Free Gemini API Key डालें:", type="password", placeholder="AIzaSy...")
     st.caption("फ्री Key बनाने के लिए aistudio.google.com पर जाएं। बिना Key के भी इतिहास, पहाड़े, Maths, Quiz और Puzzles 100% फ्री चलेंगे।")
 
-# AI कॉल करने का स्मार्ट फंक्शन (अपने आप सही मॉडल ढूंढेगा)
+# AI कॉल करने का स्मार्ट फंक्शन (सिर्फ टेक्स्ट मॉडल चुनेगा)
 def ask_gemini(prompt_text, api_key):
     clean_key = api_key.strip()
     try:
@@ -24,26 +24,30 @@ def ask_gemini(prompt_text, api_key):
             return False, f"API Key एरर ({list_res.status_code}): कृपया अपनी Key दोबारा चेक करें।"
 
         models_data = list_res.json().get("models", [])
+        skip_words = ["tts", "audio", "image", "vision", "embedding", "robotics", "computer"]
         valid_models = [
             m["name"] for m in models_data
             if "generateContent" in m.get("supportedGenerationMethods", [])
             and "gemini" in m["name"].lower()
+            and not any(w in m["name"].lower() for w in skip_words)
         ]
 
-        if not valid_models:
-            return False, "इस API Key पर कोई Gemini मॉडल उपलब्ध नहीं मिला।"
+        preferred = [m for m in valid_models if "flash" in m.lower() and "preview" not in m.lower()]
+        others = [m for m in valid_models if m not in preferred]
+        ordered_models = preferred + others
 
-        flash_models = [m for m in valid_models if "flash" in m.lower()]
-        chosen_model = flash_models[0] if flash_models else valid_models[0]
+        last_error = "कोई टेक्स्ट मॉडल नहीं मिला।"
+        for chosen_model in ordered_models[:5]:
+            gen_url = f"https://generativelanguage.googleapis.com/v1beta/{chosen_model}:generateContent?key={clean_key}"
+            res = requests.post(gen_url, json={"contents": [{"parts": [{"text": prompt_text}]}]}, timeout=30)
+            if res.status_code == 200:
+                return True, res.json()["candidates"][0]["content"]["parts"][0]["text"]
+            last_error = f"{chosen_model} ({res.status_code})"
 
-        gen_url = f"https://generativelanguage.googleapis.com/v1beta/{chosen_model}:generateContent?key={clean_key}"
-        res = requests.post(gen_url, json={"contents": [{"parts": [{"text": prompt_text}]}]}, timeout=30)
-        if res.status_code == 200:
-            return True, res.json()["candidates"][0]["content"]["parts"][0]["text"]
-        else:
-            return False, f"{chosen_model} ({res.status_code}): {res.text}"
+        return False, last_error
     except Exception as e:
         return False, str(e)
+
 
 # Session State सेटअप
 if "math_score" not in st.session_state:
